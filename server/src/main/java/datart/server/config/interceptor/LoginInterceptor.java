@@ -45,6 +45,10 @@ public class LoginInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         if (!(handler instanceof HandlerMethod)) {
+            if (!isSwaggerResource(request)) {
+                return true;
+            }
+            requireAuthentication(request, response);
             return true;
         }
         Exception loginException = null;
@@ -67,6 +71,30 @@ public class LoginInterceptor implements HandlerInterceptor {
         }
         Exceptions.tr(AuthException.class, "login.not-login");
         return false;
+    }
+
+    private void requireAuthentication(HttpServletRequest request, HttpServletResponse response) {
+        String token = request.getHeader(Const.TOKEN);
+        if (token == null) {
+            Exceptions.tr(AuthException.class, "login.not-login");
+        }
+        token = securityManager.login(token);
+        response.setHeader(Const.TOKEN, token);
+        if (!securityManager.isAuthenticated()) {
+            Exceptions.tr(AuthException.class, "login.not-login");
+        }
+    }
+
+    private boolean isSwaggerResource(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        if (uri.isEmpty() || uri.charAt(0) != '/') {
+            uri = "/" + uri;
+        }
+        return BasicValidRequestInterceptor.isSwaggerResource(uri);
     }
 
     @Override

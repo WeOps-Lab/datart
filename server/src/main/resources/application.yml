@@ -71,6 +71,9 @@ datart:
   migration:
     enable: true
 
+  swagger:
+    enabled: false
+
   server:
     path-prefix: /api/v1
 

@@ -23,7 +23,7 @@ import com.fasterxml.classmate.ResolvedType;
 import com.google.common.collect.Lists;
 import datart.server.base.dto.ResponseData;
 import org.apache.commons.lang3.reflect.TypeUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -49,6 +49,7 @@ import java.util.List;
 
 @Configuration
 @EnableSwagger2
+@ConditionalOnProperty(prefix = "datart.swagger", name = "enabled", havingValue = "true")
 public class SwaggerConfiguration {
 
 //    @Autowired

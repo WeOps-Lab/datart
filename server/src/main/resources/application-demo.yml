@@ -16,6 +16,9 @@ server:
 
 datart:
 
+  swagger:
+    enabled: false
+
   migration:
     enable: true
 

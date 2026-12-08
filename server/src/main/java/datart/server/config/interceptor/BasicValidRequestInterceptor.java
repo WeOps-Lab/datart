@@ -31,9 +31,15 @@ public class BasicValidRequestInterceptor implements HandlerInterceptor {
 
     private String contextPath = null;
 
+    private final boolean swaggerEnabled;
+
     private static final String resourcePath = "/resources";
 
     private static final String staticPath = "/static";
+
+    public BasicValidRequestInterceptor(boolean swaggerEnabled) {
+        this.swaggerEnabled = swaggerEnabled;
+    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -58,13 +64,19 @@ public class BasicValidRequestInterceptor implements HandlerInterceptor {
                 || requestURI.equals("/manifest.json")
                 || requestURI.equals("/editor.worker.js")
                 || requestURI.startsWith(resourcePath)
-                || requestURI.startsWith("/swagger")
-                || requestURI.startsWith("/webjars")
                 || requestURI.startsWith("/custom-chart-plugins")
                 || requestURI.startsWith("/antd")
-                || requestURI.startsWith("/v2/")
                 || requestURI.startsWith("/share")
-                || requestURI.startsWith(staticPath);
+                || requestURI.startsWith(staticPath)
+                || (swaggerEnabled && isSwaggerResource(requestURI));
+    }
+
+    static boolean isSwaggerResource(String requestURI) {
+        return requestURI.startsWith("/swagger")
+                || requestURI.startsWith("/webjars/")
+                || "/webjars".equals(requestURI)
+                || "/v2/api-docs".equals(requestURI)
+                || requestURI.startsWith("/v2/api-docs/");
     }
 
     private String getApiPrePath() {

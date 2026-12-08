@@ -32,13 +32,17 @@ import datart.core.base.consts.ValueType;
 import datart.core.base.consts.VariableTypeEnum;
 import datart.core.base.exception.BaseException;
 import datart.core.base.exception.Exceptions;
+import datart.core.common.Application;
 import datart.core.common.RequestContext;
 import datart.core.data.provider.*;
 import datart.core.entity.RelSubjectColumns;
 import datart.core.entity.Source;
 import datart.core.entity.View;
 import datart.core.mappers.ext.RelSubjectColumnsMapperExt;
+import datart.security.base.ResourceType;
+import datart.security.exception.PermissionDeniedException;
 import datart.security.util.AESUtil;
+import datart.server.service.SourceService;
 import datart.server.base.dto.VariableValue;
 import datart.server.base.params.TestExecuteParam;
 import datart.server.base.params.ViewExecuteParam;
@@ -110,6 +114,7 @@ public class DataProviderServiceImpl extends BaseService implements DataProvider
 
     @Override
     public Object testConnection(DataProviderSource source) throws Exception {
+        requireSourceCreatePermission(source.getOrgId(), source.getSourceId());
         Map<String, Object> properties = source.getProperties();
         if (!CollectionUtils.isEmpty(properties)) {
             for (String key : properties.keySet()) {
@@ -177,7 +182,8 @@ public class DataProviderServiceImpl extends BaseService implements DataProvider
      */
     @Override
     public Dataframe testExecute(TestExecuteParam testExecuteParam) throws Exception {
-        Source source = retrieve(testExecuteParam.getSourceId(), Source.class, true);
+        Source source = retrieve(testExecuteParam.getSourceId(), Source.class, false);
+        requireSourceCreatePermission(source.getOrgId(), source.getId());
         List<ScriptVariable> variables = getOrgVariables(source.getOrgId());
         if (!CollectionUtils.isEmpty(testExecuteParam.getVariables())) {
             variables.addAll(testExecuteParam.getVariables());
@@ -208,6 +214,22 @@ public class DataProviderServiceImpl extends BaseService implements DataProvider
                 .cacheEnable(false)
                 .build();
         return dataProviderManager.execute(providerSource, queryScript, executeParam);
+    }
+
+    private void requireSourceCreatePermission(String orgId, String sourceId) {
+        SourceService sourceService = Application.getBean(SourceService.class);
+        if (StringUtils.isNotBlank(sourceId)) {
+            Source existing = sourceService.retrieve(sourceId, false);
+            sourceService.requirePermission(existing, Const.CREATE);
+            return;
+        }
+        if (StringUtils.isBlank(orgId)) {
+            Exceptions.tr(PermissionDeniedException.class, "message.security.permission-denied",
+                    ResourceType.SOURCE.name());
+        }
+        Source creating = new Source();
+        creating.setOrgId(orgId);
+        sourceService.requirePermission(creating, Const.CREATE);
     }
 
     @Override
