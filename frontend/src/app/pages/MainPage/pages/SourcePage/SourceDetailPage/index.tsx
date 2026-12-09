@@ -230,14 +230,14 @@ export function SourceDetailPage() {
       await request2<QueryResult>({
         url: '/data-provider/test',
         method: 'POST',
-        data: { name, type, properties: config },
+        data: { name, type, properties: config, orgId },
       });
       message.success(t('testSuccess'));
     } catch (error) {
       errorHandle(error);
     }
     setTestLoading(false);
-  }, [form, dataProviders, t]);
+  }, [form, dataProviders, t, orgId]);
 
   const subFormTest = useCallback(
     async (config, callback) => {
@@ -255,6 +255,7 @@ export function SourceDetailPage() {
                 ? { path: config.path, format: config.format }
                 : config,
             sourceId: editingSource?.id,
+            orgId,
           },
         });
         callback(data);
@@ -263,7 +264,7 @@ export function SourceDetailPage() {
       }
       setTestLoading(false);
     },
-    [dataProviders, providerType, editingSource],
+    [dataProviders, providerType, editingSource, orgId],
   );
 
   const formSubmit = useCallback(

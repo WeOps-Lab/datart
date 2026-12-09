@@ -40,6 +40,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${datart.server.path-prefix}")
     private String pathPrefix;
 
+    @Value("${datart.swagger.enabled:false}")
+    private boolean swaggerEnabled;
+
     private final LoginInterceptor loginInterceptor;
 
     public WebMvcConfig(LoginInterceptor loginInterceptor) {
@@ -48,9 +51,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(loginInterceptor).addPathPatterns(getPathPrefix() + "/**");
-        //i18n locale interceptor
-        registry.addInterceptor(new BasicValidRequestInterceptor()).addPathPatterns("/**");
+        registry.addInterceptor(loginInterceptor)
+                .addPathPatterns(getPathPrefix() + "/**")
+                .addPathPatterns("/swagger-ui.html", "/swagger-ui/**", "/swagger-resources/**",
+                        "/swagger/**", "/webjars/**", "/v2/api-docs", "/v2/api-docs/**");
+        registry.addInterceptor(new BasicValidRequestInterceptor(swaggerEnabled)).addPathPatterns("/**");
     }
 
     //Add request url prefix

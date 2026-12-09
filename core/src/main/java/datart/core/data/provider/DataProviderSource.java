@@ -29,6 +29,8 @@ public class DataProviderSource {
 
     private String sourceId;
 
+    private String orgId;
+
     private String type;
 
     private String name;

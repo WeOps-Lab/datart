@@ -108,8 +108,13 @@ public class JdbcDataProvider extends DataProvider {
 
     private JdbcProperties conv2JdbcProperties(DataProviderSource config) {
         JdbcProperties jdbcProperties = new JdbcProperties();
-        jdbcProperties.setDbType(config.getProperties().get(DB_TYPE).toString().toUpperCase());
-        jdbcProperties.setUrl(config.getProperties().get(URL).toString());
+        Object dbType = config.getProperties().get(DB_TYPE);
+        if (dbType == null || StringUtils.isBlank(dbType.toString())) {
+            Exceptions.tr(DataProviderException.class, "message.provider.jdbc.dbtype", "");
+        }
+        jdbcProperties.setDbType(dbType.toString());
+        Object url = config.getProperties().get(URL);
+        jdbcProperties.setUrl(url == null ? null : url.toString());
         Object user = config.getProperties().get(USER);
         if (user != null && StringUtils.isNotBlank(user.toString())) {
             jdbcProperties.setUser(user.toString());
@@ -118,10 +123,8 @@ public class JdbcDataProvider extends DataProvider {
         if (password != null && StringUtils.isNotBlank(password.toString())) {
             jdbcProperties.setPassword(password.toString());
         }
-        String driverClass = config.getProperties().getOrDefault(DRIVER_CLASS, "").toString();
-        jdbcProperties.setDriverClass(StringUtils.isBlank(driverClass) ?
-                ProviderFactory.getJdbcDriverInfo(jdbcProperties.getDbType()).getDriverClass() :
-                driverClass);
+        Object driverValue = config.getProperties().get(DRIVER_CLASS);
+        jdbcProperties.setDriverClass(driverValue == null ? "" : driverValue.toString());
 
         Object enableSpecialSQL = config.getProperties().get(ENABLE_SPECIAL_SQL);
 
@@ -137,6 +140,7 @@ public class JdbcDataProvider extends DataProvider {
                 jdbcProperties.setProperties(prop);
             }
         }
+        ProviderFactory.enforceRegisteredDriver(jdbcProperties);
         return jdbcProperties;
     }
 
@@ -225,25 +229,41 @@ public class JdbcDataProvider extends DataProvider {
 
     public static class ProviderFactory {
 
-        private static final Map<String, JdbcDriverInfo> jdbcDriverInfoMap = new ConcurrentSkipListMap<>();
-
-        public static JdbcDataProviderAdapter createDataProvider(JdbcProperties prop, boolean init) {
-            List<JdbcDriverInfo> jdbcDriverInfos = loadDriverInfoFromResource();
-
-            List<JdbcDriverInfo> driverInfos = jdbcDriverInfos.stream().filter(item -> prop.getDbType().equals(item.getDbType()))
+        public static JdbcDriverInfo enforceRegisteredDriver(JdbcProperties prop) {
+            if (prop == null || StringUtils.isBlank(prop.getDbType())) {
+                Exceptions.tr(DataProviderException.class, "message.provider.jdbc.dbtype", "");
+            }
+            String dbType = prop.getDbType().trim().toUpperCase();
+            prop.setDbType(dbType);
+            List<JdbcDriverInfo> driverInfos = loadDriverInfoFromResource().stream()
+                    .filter(item -> dbType.equals(item.getDbType()))
                     .collect(Collectors.toList());
-
-            if (driverInfos.size() == 0) {
-                Exceptions.tr(DataProviderException.class, "message.provider.jdbc.dbtype", prop.getDbType());
+            if (driverInfos.isEmpty()) {
+                Exceptions.tr(DataProviderException.class, "message.provider.jdbc.dbtype", dbType);
             }
             if (driverInfos.size() > 1) {
-                Exceptions.msg("Duplicated dbType " + prop.getDbType());
+                Exceptions.msg("Duplicated dbType " + dbType);
             }
-            JdbcDriverInfo driverInfo = driverInfos.get(0);
+            JdbcDriverInfo registered = driverInfos.get(0);
+            String registeredDriver = registered.getDriverClass() == null ? "" : registered.getDriverClass().trim();
+            String requestedDriver = prop.getDriverClass() == null ? "" : prop.getDriverClass().trim();
+            if (StringUtils.isNotBlank(requestedDriver) && !requestedDriver.equals(registeredDriver)) {
+                Exceptions.tr(DataProviderException.class, "message.provider.jdbc.driver", dbType);
+            }
+            prop.setDriverClass(registeredDriver);
+            String prefix = registered.getUrlPrefix() == null ? "" : registered.getUrlPrefix().trim();
+            String url = prop.getUrl() == null ? "" : prop.getUrl().trim();
+            if (StringUtils.isBlank(prefix) || prefix.length() > url.length()
+                    || !url.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                Exceptions.tr(DataProviderException.class, "message.provider.jdbc.url", dbType);
+            }
+            prop.setUrl(url);
+            registered.setDriverClass(registeredDriver);
+            return registered;
+        }
 
-            if (StringUtils.isNotBlank(prop.getDriverClass())) {
-                driverInfo.setDriverClass(prop.getDriverClass());
-            }
+        public static JdbcDataProviderAdapter createDataProvider(JdbcProperties prop, boolean init) {
+            JdbcDriverInfo driverInfo = enforceRegisteredDriver(prop);
             JdbcDataProviderAdapter adapter = null;
             try {
                 if (StringUtils.isNotBlank(driverInfo.getAdapterClass())) {
@@ -267,15 +287,6 @@ public class JdbcDataProvider extends DataProvider {
                 adapter.init(prop, driverInfo);
             }
             return adapter;
-        }
-
-        private static JdbcDriverInfo getJdbcDriverInfo(String dbType) {
-            if (jdbcDriverInfoMap.isEmpty()) {
-                for (JdbcDriverInfo jdbcDriverInfo : loadDriverInfoFromResource()) {
-                    jdbcDriverInfoMap.put(jdbcDriverInfo.getDbType(), jdbcDriverInfo);
-                }
-            }
-            return jdbcDriverInfoMap.get(dbType);
         }
 
         private static List<JdbcDriverInfo> loadDriverInfoFromResource() {
