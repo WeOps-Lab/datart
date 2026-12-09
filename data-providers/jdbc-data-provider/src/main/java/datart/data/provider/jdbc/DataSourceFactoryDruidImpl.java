@@ -24,15 +24,29 @@ import datart.data.provider.JdbcDataProvider;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.sql.DataSource;
+import java.util.Map;
 import java.util.Properties;
 
 @Slf4j
 public class DataSourceFactoryDruidImpl implements DataSourceFactory<DruidDataSource> {
 
+    /**
+     * Druid 1.2.4 applies {@code driverClassName} and {@code url} first, then
+     * {@code druid.driverClassName} and {@code druid.url}. Either pair replaces
+     * the driver and address already checked against the registered driver.
+     */
+    private static final String[] REGISTERED_CONNECTION_KEYS = {
+            DruidDataSourceFactory.PROP_DRIVERCLASSNAME,
+            DruidDataSourceFactory.PROP_URL,
+            "druid.driverClassName",
+            "druid.url"
+    };
+
     @Override
     public DruidDataSource createDataSource(JdbcProperties jdbcProperties) throws Exception {
         Properties properties = configDataSource(jdbcProperties);
         DruidDataSource druidDataSource = (DruidDataSource) DruidDataSourceFactory.createDataSource(properties);
+        pinRegisteredConnection(druidDataSource, jdbcProperties);
         druidDataSource.setBreakAfterAcquireFailure(true);
         druidDataSource.setConnectionErrorRetryAttempts(0);
         log.info("druid data source created ({})", druidDataSource.getName());
@@ -47,8 +61,7 @@ public class DataSourceFactoryDruidImpl implements DataSourceFactory<DruidDataSo
     private Properties configDataSource(JdbcProperties properties) {
         Properties pro = new Properties();
         //connect params
-        pro.setProperty(DruidDataSourceFactory.PROP_DRIVERCLASSNAME, properties.getDriverClass());
-        pro.setProperty(DruidDataSourceFactory.PROP_URL, properties.getUrl());
+        pinRegisteredConnection(pro, properties);
         if (properties.getUser() != null) {
             pro.setProperty(DruidDataSourceFactory.PROP_USERNAME, properties.getUser());
         }
@@ -59,8 +72,40 @@ public class DataSourceFactoryDruidImpl implements DataSourceFactory<DruidDataSo
 
         System.setProperty("druid.mysql.usePingMethod", "false");
 
-        //opt config
-        pro.putAll(properties.getProperties());
+        //opt config. Drop keys that select the driver or address; other pool settings still apply.
+        Properties extras = properties.getProperties();
+        if (extras != null) {
+            for (Map.Entry<Object, Object> entry : extras.entrySet()) {
+                if (overridesRegisteredConnection(entry.getKey())) {
+                    continue;
+                }
+                pro.put(entry.getKey(), entry.getValue());
+            }
+        }
+        pinRegisteredConnection(pro, properties);
         return pro;
+    }
+
+    private static void pinRegisteredConnection(Properties target, JdbcProperties source) {
+        target.setProperty(DruidDataSourceFactory.PROP_DRIVERCLASSNAME, source.getDriverClass());
+        target.setProperty(DruidDataSourceFactory.PROP_URL, source.getUrl());
+    }
+
+    private static void pinRegisteredConnection(DruidDataSource dataSource, JdbcProperties source) {
+        dataSource.setDriverClassName(source.getDriverClass());
+        dataSource.setUrl(source.getUrl());
+    }
+
+    static boolean overridesRegisteredConnection(Object key) {
+        if (key == null) {
+            return false;
+        }
+        String name = String.valueOf(key).trim();
+        for (String pinned : REGISTERED_CONNECTION_KEYS) {
+            if (pinned.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
